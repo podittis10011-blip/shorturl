@@ -28,3 +28,7 @@ mysql_data/
 # Coverage
 *.exec
 jacoco/
+
+# Claude Code
+.claude/
+CLAUDE.md
