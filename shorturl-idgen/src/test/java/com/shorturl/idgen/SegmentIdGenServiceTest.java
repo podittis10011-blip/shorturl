@@ -124,11 +124,9 @@ class SegmentIdGenServiceTest {
             futures.add(CompletableFuture.runAsync(() -> {
                 for (int i = 0; i < idsPerThread; i++) {
                     long id = service.getId();
-                    synchronized (allIds) {
-                        assertThat(allIds.add(id))
-                                .as("Duplicate ID detected: " + id)
-                                .isTrue();
-                    }
+                    assertThat(allIds.add(id))
+                            .as("Duplicate ID detected: " + id)
+                            .isTrue();
                 }
             }));
         }

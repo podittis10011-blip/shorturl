@@ -1,7 +1,6 @@
 package com.shorturl.idgen.service;
 
 import com.shorturl.common.enums.ErrorCode;
-import com.shorturl.common.exception.IdGenException;
 import com.shorturl.common.exception.ShortUrlException;
 import com.shorturl.idgen.model.SegmentAlloc;
 import com.shorturl.idgen.repository.SegmentAllocRepository;
@@ -195,8 +194,7 @@ public class SegmentIdGenService {
                 this.buffer = loadSegmentFromDb();
                 log.debug("Async prefetch completed: [{}, {})", buffer.start, buffer.end);
             } catch (Exception e) {
-                log.error("Async prefetch failed", e);
-                throw new IdGenException("Failed to prefetch ID segment: " + e.getMessage());
+                log.error("Async prefetch failed, will retry on next segment switch", e);
             } finally {
                 prefetching = false;
             }

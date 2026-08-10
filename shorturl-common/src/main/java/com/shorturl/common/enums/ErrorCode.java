@@ -9,6 +9,7 @@ import lombok.Getter;
 public enum ErrorCode {
 
     // 400 — Client errors
+    INVALID_ARGUMENT(40000, "Invalid argument"),
     INVALID_URL(40001, "Invalid URL format"),
     SHORT_CODE_NOT_FOUND(40002, "Short code not found"),
     URL_TOO_LONG(40003, "URL exceeds maximum length of 2048 characters"),

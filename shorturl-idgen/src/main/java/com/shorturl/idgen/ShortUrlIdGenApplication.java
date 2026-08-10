@@ -2,7 +2,6 @@ package com.shorturl.idgen;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.scheduling.annotation.EnableAsync;
 
 /**
  * ID generation service — Leaf segment mode.
@@ -11,7 +10,6 @@ import org.springframework.scheduling.annotation.EnableAsync;
  * for the main shorturl-server to obtain globally unique IDs.
  */
 @SpringBootApplication
-@EnableAsync
 public class ShortUrlIdGenApplication {
 
     public static void main(String[] args) {

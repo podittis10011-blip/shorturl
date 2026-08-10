@@ -34,7 +34,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleConstraintViolation(ConstraintViolationException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(Map.of(
-                        "code", ErrorCode.INVALID_URL.getCode(),
+                        "code", ErrorCode.INVALID_ARGUMENT.getCode(),
                         "message", "count must be between 1 and 200"
                 ));
     }
