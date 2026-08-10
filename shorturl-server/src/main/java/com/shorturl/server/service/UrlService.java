@@ -4,6 +4,7 @@ import com.shorturl.common.dto.ShortenResponse;
 import com.shorturl.common.exception.InvalidUrlException;
 import com.shorturl.common.exception.ShortCodeNotFoundException;
 import com.shorturl.common.util.Base62Encoder;
+import com.shorturl.server.bloom.BloomFilterService;
 import com.shorturl.server.cache.CompositeCache;
 import com.shorturl.server.client.IdGenClientService;
 import com.shorturl.server.model.ShortUrl;
@@ -12,7 +13,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.DigestUtils;
@@ -37,15 +37,18 @@ import java.util.concurrent.TimeoutException;
  *   <li>Fetch unique ID from idgen service</li>
  *   <li>Base62 encode → short code</li>
  *   <li>Persist to DB</li>
+ *   <li>Add to bloom filter</li>
  *   <li>Write to L1 + L2 cache</li>
  * </ol>
  *
  * <h3>Redirect / resolve flow</h3>
  * <ol>
  *   <li>Validate short code format</li>
+ *   <li>Check bloom filter → reject if definitely absent</li>
  *   <li>Try L1 → L2 → DB (via CompositeCache)</li>
  *   <li>Single-flight: merge concurrent requests for the same short code</li>
  *   <li>Backfill cache on DB hit</li>
+ *   <li>Publish access event to Redis Streams for async stats</li>
  * </ol>
  */
 @Service
@@ -55,6 +58,8 @@ public class UrlService {
     private final ShortUrlRepository repository;
     private final IdGenClientService idGenClient;
     private final CompositeCache cache;
+    private final BloomFilterService bloomFilter;
+    private final StatsProducer statsProducer;
     private final Executor executor;
     private final String baseUrl;
 
@@ -67,11 +72,15 @@ public class UrlService {
     public UrlService(ShortUrlRepository repository,
                       IdGenClientService idGenClient,
                       CompositeCache cache,
+                      BloomFilterService bloomFilter,
+                      StatsProducer statsProducer,
                       @Qualifier("serverTaskExecutor") Executor executor,
                       @Value("${shorturl.base-url}") String baseUrl) {
         this.repository = repository;
         this.idGenClient = idGenClient;
         this.cache = cache;
+        this.bloomFilter = bloomFilter;
+        this.statsProducer = statsProducer;
         this.executor = executor;
         this.baseUrl = baseUrl;
     }
@@ -126,7 +135,10 @@ public class UrlService {
             return toResponse(duplicate);
         }
 
-        // 6. Write through to cache (both L1 and L2)
+        // 6. Add to bloom filter (so it's recognized as existing immediately)
+        bloomFilter.add(shortCode);
+
+        // 7. Write through to cache (both L1 and L2)
         cache.put(shortCode, longUrl);
 
         log.info("Shortened: {} → {} (ID: {})", longUrl, shortCode, id);
@@ -138,9 +150,8 @@ public class UrlService {
     /**
      * Resolve a short code to its original long URL.
      * <p>
-     * Uses the composite cache (L1 → L2 → DB) with single-flight protection
-     * to prevent cache stampede: only the first request for a given short code
-     * queries the database; all concurrent requests wait on the same future.
+     * Uses bloom filter → composite cache (L1 → L2 → DB) with single-flight
+     * protection to prevent cache stampede.
      *
      * @param shortCode the Base62 short code
      * @return the original long URL
@@ -152,14 +163,20 @@ public class UrlService {
             throw new ShortCodeNotFoundException(shortCode);
         }
 
-        // 2. Try cache first (L1 → L2)
+        // 2. Bloom filter check — reject if definitely not present
+        if (!bloomFilter.mightContain(shortCode)) {
+            log.debug("Bloom filter rejected: {}", shortCode);
+            throw new ShortCodeNotFoundException(shortCode);
+        }
+
+        // 3. Try cache first (L1 → L2)
         String cached = cache.get(shortCode);
         if (cached != null) {
-            recordAccessByShortCode(shortCode);
+            statsProducer.publishAccess(shortCode);
             return cached;
         }
 
-        // 3. Single-flight: merge concurrent requests
+        // 4. Single-flight: merge concurrent requests
         CompletableFuture<String> future;
         boolean isLoader = false;
 
@@ -179,7 +196,7 @@ public class UrlService {
                 String longUrl = loadFromDb(shortCode);
                 if (longUrl != null) {
                     cache.put(shortCode, longUrl);
-                    recordAccessByShortCode(shortCode);
+                    statsProducer.publishAccess(shortCode);
                 }
                 future.complete(longUrl);
             } catch (Exception e) {
@@ -189,7 +206,7 @@ public class UrlService {
             }
         }
 
-        // 4. All threads wait on the same future
+        // 5. All threads wait on the same future
         try {
             String longUrl = future.get(5, TimeUnit.SECONDS);
             if (longUrl == null) {
@@ -216,17 +233,6 @@ public class UrlService {
         return repository.findByShortCode(shortCode)
                 .map(ShortUrl::getLongUrl)
                 .orElse(null);
-    }
-
-    /**
-     * Record an access event asynchronously (doesn't block the redirect).
-     */
-    @Async("serverTaskExecutor")
-    public void recordAccessByShortCode(String shortCode) {
-        repository.findByShortCode(shortCode).ifPresent(entity -> {
-            repository.updateAccessStats(entity.getId(), LocalDateTime.now());
-            log.debug("Access recorded for: {}", shortCode);
-        });
     }
 
     /**

@@ -38,3 +38,14 @@ cache:
     ttl-minutes: 10
   l2:
     ttl-hours: 1
+
+# ──────────────────────────────── Bloom filter ────────────────────────────────
+bloom:
+  expected-elements: 1000000
+  false-positive-rate: 0.01
+
+# ──────────────────────────────── Rate limiting ────────────────────────────────
+rate-limit:
+  capacity: 20            # Burst: allow up to 20 tokens
+  refill-tokens: 10       # Refill 10 tokens
+  refill-seconds: 60      # ...every 60 seconds (→ 10 req/min steady rate)

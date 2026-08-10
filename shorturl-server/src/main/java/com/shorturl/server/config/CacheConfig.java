@@ -1,9 +1,8 @@
 package com.shorturl.server.config;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.cache.CacheManager;
-import org.springframework.cache.caffeine.CaffeineCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -21,7 +20,6 @@ import java.util.concurrent.ThreadPoolExecutor;
  */
 @Configuration
 @EnableAsync
-@EnableScheduling
 public class CacheConfig {
 
     /**
@@ -42,16 +40,23 @@ public class CacheConfig {
     }
 
     /**
-     * Caffeine L1 cache configuration.
+     * Caffeine L1 local cache instance.
+     * <p>
+     * Uses fixed {@code expireAfterWrite} TTL. Per-entry jitter is not applied
+     * because L1 is per-instance local memory — entries are created at different
+     * times across the cache's lifetime, so simultaneous expiry is unlikely.
+     * Avalanche prevention is handled at the L2 (Redis) level via
+     * {@link com.shorturl.server.cache.CompositeCache#jitter}.
      */
     @Bean
-    public Caffeine<Object, Object> caffeineBuilder(
+    public Cache<String, String> caffeineCache(
             @Value("${cache.l1.max-size:10000}") int maxSize,
             @Value("${cache.l1.ttl-minutes:10}") int ttlMinutes) {
         return Caffeine.newBuilder()
                 .maximumSize(maxSize)
                 .expireAfterWrite(Duration.ofMinutes(ttlMinutes))
-                .recordStats();
+                .recordStats()
+                .build();
     }
 
     /**

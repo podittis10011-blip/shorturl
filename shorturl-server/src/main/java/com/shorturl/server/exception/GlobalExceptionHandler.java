@@ -2,6 +2,7 @@ package com.shorturl.server.exception;
 
 import com.shorturl.common.enums.ErrorCode;
 import com.shorturl.common.exception.InvalidUrlException;
+import com.shorturl.common.exception.RateLimitExceededException;
 import com.shorturl.common.exception.ShortCodeNotFoundException;
 import com.shorturl.common.exception.ShortUrlException;
 import lombok.extern.slf4j.Slf4j;
@@ -61,6 +62,15 @@ public class GlobalExceptionHandler {
                 .body(Map.of(
                         "code", e.getErrorCode().getCode(),
                         "message", e.getMessage()
+                ));
+    }
+
+    @ExceptionHandler(RateLimitExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleRateLimit(RateLimitExceededException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .body(Map.of(
+                        "code", e.getErrorCode().getCode(),
+                        "message", "Rate limit exceeded. Please try again later."
                 ));
     }
 

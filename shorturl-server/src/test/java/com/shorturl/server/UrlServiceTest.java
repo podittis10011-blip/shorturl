@@ -2,10 +2,12 @@ package com.shorturl.server;
 
 import com.shorturl.common.exception.InvalidUrlException;
 import com.shorturl.common.exception.ShortCodeNotFoundException;
+import com.shorturl.server.bloom.BloomFilterService;
 import com.shorturl.server.cache.CompositeCache;
 import com.shorturl.server.client.IdGenClientService;
 import com.shorturl.server.model.ShortUrl;
 import com.shorturl.server.repository.ShortUrlRepository;
+import com.shorturl.server.service.StatsProducer;
 import com.shorturl.server.service.UrlService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -13,8 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Optional;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -28,8 +30,8 @@ import static org.mockito.Mockito.*;
 /**
  * Unit tests for {@link UrlService}.
  * <p>
- * Mocks all dependencies (repository, idGen client, cache) to test
- * the core shorten/redirect logic in isolation.
+ * Mocks all dependencies (repository, idGen client, cache, bloom filter,
+ * stats producer) to test the core shorten/redirect logic in isolation.
  */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("UrlService unit tests")
@@ -44,6 +46,12 @@ class UrlServiceTest {
     @Mock
     private CompositeCache cache;
 
+    @Mock
+    private BloomFilterService bloomFilter;
+
+    @Mock
+    private StatsProducer statsProducer;
+
     private UrlService urlService;
 
     private static final String BASE_URL = "http://localhost:8080";
@@ -56,7 +64,8 @@ class UrlServiceTest {
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.initialize();
 
-        urlService = new UrlService(repository, idGenClient, cache, executor, BASE_URL);
+        urlService = new UrlService(repository, idGenClient, cache,
+                bloomFilter, statsProducer, executor, BASE_URL);
     }
 
     // ─────────────────────────── Shorten tests ───────────────────────────
@@ -72,6 +81,7 @@ class UrlServiceTest {
         assertThat(response.shortUrl()).isEqualTo(BASE_URL + "/1");
         assertThat(response.originalUrl()).isEqualTo("https://example.com");
         verify(repository).save(any(ShortUrl.class));
+        verify(bloomFilter).add("1");
         verify(cache).put(eq("1"), eq("https://example.com"));
     }
 
@@ -120,23 +130,19 @@ class UrlServiceTest {
     @Test
     @DisplayName("Should resolve short code from cache")
     void testResolve_CacheHit() {
+        when(bloomFilter.mightContain("abc")).thenReturn(true);
         when(cache.get("abc")).thenReturn("https://example.com");
-        // recordAccessByShortCode queries DB for stats update
-        ShortUrl entity = ShortUrl.builder()
-                .id(1L).shortCode("abc").longUrl("https://example.com")
-                .longUrlHash("hash").accessCount(0L).build();
-        when(repository.findByShortCode("abc")).thenReturn(Optional.of(entity));
 
         String longUrl = urlService.resolve("abc");
 
         assertThat(longUrl).isEqualTo("https://example.com");
-        // DB lookup only for access stats, not for URL resolution
-        verify(repository).findByShortCode("abc");
+        verify(statsProducer).publishAccess("abc");
     }
 
     @Test
     @DisplayName("Should resolve short code from database on cache miss")
     void testResolve_DbLookup() {
+        when(bloomFilter.mightContain("abc")).thenReturn(true);
         when(cache.get("abc")).thenReturn(null);
         ShortUrl entity = ShortUrl.builder()
                 .id(1L).shortCode("abc").longUrl("https://example.com")
@@ -147,11 +153,13 @@ class UrlServiceTest {
 
         assertThat(longUrl).isEqualTo("https://example.com");
         verify(cache).put("abc", "https://example.com");
+        verify(statsProducer).publishAccess("abc");
     }
 
     @Test
     @DisplayName("Should throw exception for non-existent short code")
     void testResolve_NotFound() {
+        when(bloomFilter.mightContain("xyz")).thenReturn(true);
         when(cache.get("xyz")).thenReturn(null);
         when(repository.findByShortCode("xyz")).thenReturn(Optional.empty());
 
@@ -164,5 +172,44 @@ class UrlServiceTest {
     void testResolve_InvalidCharacters() {
         assertThatThrownBy(() -> urlService.resolve("has spaces!"))
                 .isInstanceOf(ShortCodeNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("Should reject short code not in bloom filter")
+    void testResolve_BloomFilterReject() {
+        when(bloomFilter.mightContain("nonexistent")).thenReturn(false);
+
+        assertThatThrownBy(() -> urlService.resolve("nonexistent"))
+                .isInstanceOf(ShortCodeNotFoundException.class);
+
+        // Should NOT touch cache or DB
+        verify(cache, never()).get(anyString());
+        verify(repository, never()).findByShortCode(anyString());
+    }
+
+    // ─────────────────────────── Edge case tests ───────────────────────────
+
+    @Test
+    @DisplayName("Should handle race condition on duplicate insert")
+    void testShorten_RaceCondition() {
+        // First call: no existing URL → proceed to insert
+        // Second call (after DataIntegrityViolationException): the winner's entity
+        ShortUrl duplicate = ShortUrl.builder()
+                .id(99L).shortCode("Z").longUrl("https://example.com")
+                .longUrlHash("hash").accessCount(0L).build();
+        when(repository.findByLongUrlHash(anyString()))
+                .thenReturn(Optional.empty())        // 1st call: no existing
+                .thenReturn(Optional.of(duplicate)); // 2nd call: winner's entity
+        when(idGenClient.nextId()).thenReturn(100L);
+        when(repository.save(any(ShortUrl.class)))
+                .thenThrow(new DataIntegrityViolationException("Duplicate key"));
+
+        var response = urlService.shorten("https://example.com");
+
+        // Should return the winning thread's short code, not our ID
+        assertThat(response.shortUrl()).isEqualTo(BASE_URL + "/Z");
+        // Should NOT cache or add to bloom filter because the winning thread already did
+        verify(bloomFilter, never()).add(anyString());
+        verify(cache, never()).put(anyString(), anyString());
     }
 }

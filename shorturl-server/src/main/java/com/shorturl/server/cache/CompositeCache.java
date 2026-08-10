@@ -21,8 +21,10 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * <h3>TTL staggering (avalanche prevention)</h3>
  * <ul>
- *   <li>L1: base TTL ± 20% random jitter</li>
- *   <li>L2: base TTL ± 10% random jitter</li>
+ *   <li>L1: fixed TTL via Caffeine {@code expireAfterWrite} — local
+ *       per-instance cache, entries naturally expire at different times</li>
+ *   <li>L2: base TTL ± 10% random jitter via {@link #jitter(Duration, double)}
+ *       — prevents simultaneous expiry in the shared Redis cache</li>
  * </ul>
  */
 @Component
