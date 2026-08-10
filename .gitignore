@@ -1,0 +1,30 @@
+# Maven
+target/
+*.log
+*.jar
+*.war
+!pom.xml
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+bin/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Java
+*.class
+hs_err_pid*
+
+# Docker
+mysql_data/
+
+# Coverage
+*.exec
+jacoco/
