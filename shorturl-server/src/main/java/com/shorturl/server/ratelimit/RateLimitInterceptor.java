@@ -14,6 +14,7 @@ import io.lettuce.core.codec.StringCodec;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -32,14 +33,12 @@ import java.time.Duration;
  */
 @Component
 @Slf4j
-public class RateLimitInterceptor implements HandlerInterceptor {
+public class RateLimitInterceptor implements HandlerInterceptor, DisposableBean {
 
     private final ProxyManager<String> proxyManager;
     private final BucketConfiguration bucketConfiguration;
-
-    private static final long CAPACITY = 20;          // Burst capacity
-    private static final long REFILL_TOKENS = 10;     // Tokens per refill period
-    private static final long REFILL_SECONDS = 60;    // Refill period in seconds
+    private final RedisClient redisClient;
+    private final StatefulRedisConnection<String, byte[]> connection;
 
     public RateLimitInterceptor(
             @Value("${spring.data.redis.host:localhost}") String redisHost,
@@ -48,8 +47,8 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             @Value("${rate-limit.refill-tokens:10}") long refillTokens,
             @Value("${rate-limit.refill-seconds:60}") long refillSeconds) {
 
-        RedisClient redisClient = RedisClient.create("redis://" + redisHost + ":" + redisPort);
-        StatefulRedisConnection<String, byte[]> connection = redisClient.connect(
+        this.redisClient = RedisClient.create("redis://" + redisHost + ":" + redisPort);
+        this.connection = redisClient.connect(
                 RedisCodec.of(StringCodec.UTF8, ByteArrayCodec.INSTANCE));
 
         this.proxyManager = LettuceBasedProxyManager.builderFor(connection)
@@ -78,6 +77,21 @@ public class RateLimitInterceptor implements HandlerInterceptor {
 
         log.warn("Rate limit exceeded for IP: {}", clientIp);
         throw new RateLimitExceededException();
+    }
+
+    @Override
+    public void destroy() {
+        log.info("Shutting down rate limiter Redis connection");
+        try {
+            connection.close();
+        } catch (Exception e) {
+            log.warn("Error closing Lettuce connection: {}", e.getMessage());
+        }
+        try {
+            redisClient.shutdown();
+        } catch (Exception e) {
+            log.warn("Error shutting down Redis client: {}", e.getMessage());
+        }
     }
 
     /**

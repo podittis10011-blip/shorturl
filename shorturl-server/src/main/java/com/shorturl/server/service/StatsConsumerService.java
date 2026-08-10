@@ -11,10 +11,13 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Redis Streams consumer — reads access events in batches and updates the database.
@@ -33,25 +36,30 @@ public class StatsConsumerService {
 
     private static final String STREAM_KEY = "shorturl:stats:access";
     private static final String GROUP_NAME = "shorturl-stats-group";
-    private static final String CONSUMER_NAME = "stats-consumer-1";
+    private final String consumerName;
 
     public StatsConsumerService(StringRedisTemplate redisTemplate,
                                  ShortUrlRepository repository) {
         this.redisTemplate = redisTemplate;
         this.repository = repository;
+        this.consumerName = "stats-consumer-" + resolveHostname();
         initConsumerGroup();
+    }
+
+    private static String resolveHostname() {
+        try {
+            return InetAddress.getLocalHost().getHostName();
+        } catch (UnknownHostException e) {
+            return UUID.randomUUID().toString().substring(0, 8);
+        }
     }
 
     private void initConsumerGroup() {
         try {
-            try {
-                redisTemplate.opsForStream().createGroup(STREAM_KEY, GROUP_NAME);
-            } catch (Exception e) {
-                // Stream or group already exists — this is expected on restart
-                log.debug("Consumer group '{}' already exists: {}", GROUP_NAME, e.getMessage());
-            }
+            redisTemplate.opsForStream().createGroup(STREAM_KEY, GROUP_NAME);
         } catch (Exception e) {
-            log.warn("Failed to initialize consumer group: {}", e.getMessage());
+            // Stream or group already exists — this is expected on restart
+            log.debug("Consumer group '{}' already exists: {}", GROUP_NAME, e.getMessage());
         }
     }
 
@@ -62,7 +70,7 @@ public class StatsConsumerService {
     public void consume() {
         try {
             List<MapRecord<String, Object, Object>> records = redisTemplate.opsForStream()
-                    .read(Consumer.from(GROUP_NAME, CONSUMER_NAME),
+                    .read(Consumer.from(GROUP_NAME, consumerName),
                             StreamReadOptions.empty().count(100).block(Duration.ofSeconds(2)),
                             StreamOffset.create(STREAM_KEY, ReadOffset.lastConsumed()));
 

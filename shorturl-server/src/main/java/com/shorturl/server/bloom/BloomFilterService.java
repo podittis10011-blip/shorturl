@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RBloomFilter;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 /**
@@ -64,13 +65,21 @@ public class BloomFilterService {
         log.info("Bloom filter '{}' created (expected={}, fpp={}), populating from DB...",
                 BLOOM_KEY, expectedElements, falsePositiveRate);
 
-        // Populate from existing database records
+        // Populate from existing database records (paginated to avoid OOM)
         long count = 0;
         try {
-            var page = repository.findAll();
-            for (var entity : page) {
-                bloomFilter.add(entity.getShortCode());
-                count++;
+            int pageSize = 1000;
+            int pageNum = 0;
+            var page = repository.findAll(PageRequest.of(pageNum, pageSize));
+            while (true) {
+                for (var entity : page.getContent()) {
+                    bloomFilter.add(entity.getShortCode());
+                    count++;
+                }
+                if (!page.hasNext()) {
+                    break;
+                }
+                page = repository.findAll(page.nextPageable());
             }
         } catch (Exception e) {
             log.warn("Failed to populate bloom filter from DB: {}", e.getMessage());

@@ -14,7 +14,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+
 import org.springframework.util.DigestUtils;
 
 import java.net.URI;
@@ -96,7 +96,6 @@ public class UrlService {
      * @return response containing the short URL and original URL
      * @throws InvalidUrlException if the URL format is invalid
      */
-    @Transactional
     public ShortenResponse shorten(String longUrl) {
         // 1. Validate URL format
         validateUrl(longUrl);

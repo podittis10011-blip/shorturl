@@ -70,7 +70,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .body(Map.of(
                         "code", e.getErrorCode().getCode(),
-                        "message", "Rate limit exceeded. Please try again later."
+                        "message", e.getMessage()
                 ));
     }
 
