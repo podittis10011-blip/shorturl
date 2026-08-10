@@ -37,7 +37,9 @@ services:
       - shorturl-net
 
   shorturl-idgen:
-    build: ./shorturl-idgen
+    build:
+      context: .
+      dockerfile: ./shorturl-idgen/Dockerfile
     container_name: shorturl-idgen
     ports:
       - "9090:9090"
@@ -54,7 +56,9 @@ services:
       - shorturl-net
 
   shorturl-server:
-    build: ./shorturl-server
+    build:
+      context: .
+      dockerfile: ./shorturl-server/Dockerfile
     container_name: shorturl-server
     ports:
       - "8080:8080"
