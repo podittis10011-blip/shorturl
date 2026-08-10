@@ -1,0 +1,26 @@
+server:
+  port: ${SERVER_PORT:9090}
+
+spring:
+  application:
+    name: shorturl-idgen
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/shorturl?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${SPRING_DATASOURCE_USERNAME:root}
+    password: ${SPRING_DATASOURCE_PASSWORD:root123}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+# ──────────────────────────────── Leaf segment config ────────────────────────────────
+# step: Number of IDs each DB allocation produces.
+# Larger = fewer DB round-trips, but more IDs lost on service restart.
+# 1000 is a reasonable default: ~1 DB trip per 1000 shortens.
+segment:
+  step: 1000
