@@ -55,8 +55,8 @@
 
 ### 前置条件
 
-- **JDK 17+** + **Maven 3.9+**（本地编译）
-- **Docker Desktop**（运行 MySQL、Redis + 打镜像）
+- **Docker Desktop** (Windows/Mac) 或 Docker Engine (Linux)
+- Java 17+ (本地运行需要，Docker 部署不需要)
 
 ### 一键启动
 
@@ -65,10 +65,7 @@
 git clone https://github.com/podittis10011-blip/shorturl.git
 cd shorturl
 
-# 1. 本地编译（打出 JAR 包）
-mvn clean package -DskipTests
-
-# 2. 一键启动所有服务（MySQL + Redis + idgen + server）
+# 一键启动所有服务（MySQL + Redis + idgen + server）
 docker-compose up -d
 
 # 等待 30 秒（MySQL 初始化 + Flyway 建表），然后测试
