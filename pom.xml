@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- LEARN[Q]: (什么东西的版本，xml声明？)版本遵循xml1.0规范 |字符集编码 UTF-8 -->
+<!-- LEARN[Q]: projectxml根标签
+     xmln，给xsi:前缀绑定XML Schema的标准命名空间
+     xsi:schemaLocation:告诉IDE/XML校验器，Maven POM 4.0.0 的标签结构应参考哪个 XSD 文件。它主要用于校验和代码提示，不负责下载业务依赖。
+     </profiles> -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
+    <!-- LEARN[Q]: mo模块版本？ -->
 
     <parent>
         <groupId>org.springframework.boot</groupId>
@@ -10,7 +16,12 @@
         <version>3.4.5</version>
         <relativePath/>
     </parent>
+    <!-- LEARN[Q]: parent标签:父项目
+         artifactId标签:当前根项目名
+         version标签:当前项目版本，子模块会同通过${project.version} 复用它。
+         packaging:产物类型。
 
+         当前项目自身信息 -->
     <groupId>com.shorturl</groupId>
     <artifactId>shorturl</artifactId>
     <version>1.0.0</version>
@@ -18,12 +29,15 @@
     <name>ShortURL</name>
     <description>Enterprise-grade short URL microservice — resume project</description>
 
+    <!-- LEARN[FLOW]: 多模块聚合，方便maven一次构建三个子模块 -->
     <modules>
         <module>shorturl-common</module>
         <module>shorturl-idgen</module>
         <module>shorturl-server</module>
     </modules>
 
+    <!-- LEARN[Q]: 属性，几种维护变量 -->
+    <!-- LEARN[Q]: <properties>标签，用于定义maven变量，取值时使用${变量名} -->
     <properties>
         <java.version>17</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -40,7 +54,9 @@
         <flyway.version>10.17.3</flyway.version>
     </properties>
 
+    <!-- LEARN[Q]: dependencyManagement:只用一版本不自动引入 -->
     <dependencyManagement>
+        <!-- LEARN[Q]: dependencies：真正引入的依赖 -->
         <dependencies>
             <!-- 内部模块 -->
             <dependency>

@@ -44,11 +44,13 @@ services:
     ports:
       - "9090:9090"
     environment:
+      # LEARN[WHY]: 同一 Compose 网络中的容器用服务名 mysql 作为 DNS 主机名，而不是 localhost
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/shorturl?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: root123
       SPRING_DATA_REDIS_HOST: redis
       SERVER_PORT: "9090"
+    # LEARN[FLOW]: IDGen 依赖 MySQL 分配号段，因此等待数据库健康后再启动容器
     depends_on:
       mysql:
         condition: service_healthy
@@ -69,12 +71,14 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       IDGEN_SERVICE_URL: http://shorturl-idgen:9090
       SERVER_PORT: "8080"
+    # LEARN[FLOW]: 主服务运行时依赖 MySQL、Redis，并通过 HTTP 调用 IDGen 服务
     depends_on:
       mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
       shorturl-idgen:
+        # LEARN[RISK]: service_started 只表示 IDGen 容器已启动，不保证其 HTTP 接口已经就绪
         condition: service_started
     networks:
       - shorturl-net
