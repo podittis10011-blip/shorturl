@@ -98,6 +98,7 @@ public class UrlService {
      */
     public ShortenResponse shorten(String longUrl) {
         // 1. Validate URL format
+        //进入业务层
         validateUrl(longUrl);
 
         // 2. Check idempotency: does this URL already have a short code?
@@ -109,6 +110,7 @@ public class UrlService {
         }
 
         // 3. Get unique ID from idgen service
+        //调用IDGen
         long id = idGenClient.nextId();
 
         // 4. Encode to short code
@@ -125,19 +127,23 @@ public class UrlService {
                 .build();
 
         try {
+            //保存MySQL
             repository.save(entity);
         } catch (DataIntegrityViolationException e) {
             // Race condition: another thread created this URL between our check and insert
             log.info("Race condition on insert, re-querying for URL hash: {}", hash);
+            //MD5幂等查询
             ShortUrl duplicate = repository.findByLongUrlHash(hash)
                     .orElseThrow(() -> new IllegalStateException("Hash disappeared after unique constraint violation"));
             return toResponse(duplicate);
         }
 
         // 6. Add to bloom filter (so it's recognized as existing immediately)
+        //更新布隆过滤器
         bloomFilter.add(shortCode);
 
         // 7. Write through to cache (both L1 and L2)
+        //写入L1和L2
         cache.put(shortCode, longUrl);
 
         log.info("Shortened: {} → {} (ID: {})", longUrl, shortCode, id);

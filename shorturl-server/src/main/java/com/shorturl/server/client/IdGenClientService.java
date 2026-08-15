@@ -47,6 +47,7 @@ public class IdGenClientService {
 
         for (int attempt = 0; attempt < MAX_RETRIES; attempt++) {
             try {
+                //实际发送HTTP请求
                 IdGenResponse response = restClient.get()
                         .uri("/api/idgen/next?count=1")
                         .retrieve()

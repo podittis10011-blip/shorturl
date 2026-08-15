@@ -46,6 +46,7 @@ public final class Base62Encoder {
 
         StringBuilder sb = new StringBuilder();
         long remaining = id;
+        //数字ID转Base62
         while (remaining > 0) {
             sb.append(CHARS.charAt((int) (remaining % BASE)));
             remaining /= BASE;

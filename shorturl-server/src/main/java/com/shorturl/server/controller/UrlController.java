@@ -42,6 +42,7 @@ public class UrlController {
     @PostMapping("/api/shorten")
     public ResponseEntity<ShortenResponse> shorten(@Valid @RequestBody ShortenRequest request) {
         log.info("Shorten request: {}", request.url());
+        //request已完成JSON转换和参数校验
         ShortenResponse response = urlService.shorten(request.url());
         return ResponseEntity.ok(response);
     }
